@@ -11,7 +11,7 @@
 #include "netif/ethernet.h"
 
 #include "net_api.h"
-#include "net_echo.h"
+#include "net_vin.h"
 
 // panda, board/drivers/uart.h and board/libc.h
 extern void print(const char *a);
@@ -127,8 +127,6 @@ void net_init(void) {
   // Administratively up; DHCP, AutoIP and SLAAC follow the link state
   netif_set_up(&net_netif);
   (void)dhcp_start(&net_netif);
-
-  net_echo_init();
 }
 
 void net_poll(void) {
@@ -166,4 +164,5 @@ void net_poll(void) {
   }
 
   sys_check_timeouts();
+  net_vin_poll(&net_netif);
 }

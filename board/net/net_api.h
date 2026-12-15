@@ -48,6 +48,6 @@ void net_get_serial(char serial[ETH_SERIAL_LEN + 1U]);
 // Bring up Ethernet, lwIP, the network interface, DHCP/AutoIP and IPv6 SLAAC.
 void net_init(void);
 
-// Service Ethernet, then process received frames, link changes and lwIP
-// timers. Main loop only.
+// Service Ethernet, then process received frames, link changes, lwIP timers and
+// the Rivian VIN request (net_vin.h). Main loop only.
 void net_poll(void);
