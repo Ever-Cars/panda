@@ -18,6 +18,7 @@ static safety_config richie_safety_init(uint16_t param) {
     RICHIE_DIAGNOSTIC_MSG(0x7A2),       // Tesla vehicle information
     RICHIE_DIAGNOSTIC_MSG(0x7C0),       // Toyota bZ4X vehicle information
     RICHIE_DIAGNOSTIC_MSG(0x7C6),       // Hyundai / Kia vehicle information
+    RICHIE_DIAGNOSTIC_MSG(0x7D2),       // Subaru Solterra VIN
     RICHIE_DIAGNOSTIC_MSG(0x7DF),       // Functional VIN request
     RICHIE_DIAGNOSTIC_MSG(0x7E0),       // Ford / VAG VIN and vehicle information
     RICHIE_DIAGNOSTIC_MSG(0x7E2),       // Hyundai / Kia VIN
@@ -32,6 +33,8 @@ static safety_config richie_safety_init(uint16_t param) {
     RICHIE_DIAGNOSTIC_MSG(0x18DA5AF1),  // Toyota bZ VIN / vehicle information
     RICHIE_DIAGNOSTIC_MSG(0x18DA62F1),  // Toyota bZ battery
     RICHIE_DIAGNOSTIC_MSG(0x18DACBF1),  // GM Ultium battery / VIN
+    RICHIE_DIAGNOSTIC_MSG(0x18DADAF1),  // Nissan Leaf VIN / vehicle information
+    RICHIE_DIAGNOSTIC_MSG(0x18DADBF1),  // Nissan Leaf battery
     RICHIE_DIAGNOSTIC_MSG(0x1C400076),  // VW ID.Buzz cluster
     RICHIE_DIAGNOSTIC_MSG(0x1C40007B),  // VW ID.Buzz battery
     RICHIE_DIAGNOSTIC_MSG(0x1DD01635),  // Volvo / Polestar battery
