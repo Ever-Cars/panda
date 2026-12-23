@@ -24,6 +24,9 @@ int set_panda_safety_hooks(uint16_t mode, uint16_t param) {
     }
   } else if ((mode == SAFETY_NOOUTPUT) ||
              (mode == SAFETY_SILENT) ||
+#ifdef ALLOW_DEBUG
+             (mode == SAFETY_ALLOUTPUT) ||
+#endif
              (mode == SAFETY_ELM327)) {
     status = opendbc_set_safety_hooks(mode, param);
   } else {
