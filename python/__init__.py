@@ -197,6 +197,13 @@ class Panda:
   HARNESS_STATUS_NORMAL = 1
   HARNESS_STATUS_FLIPPED = 2
 
+  # from board/net/net_api.h
+  RIVIAN_VIN_IDLE = 0
+  RIVIAN_VIN_PENDING = 1
+  RIVIAN_VIN_OK = 2
+  RIVIAN_VIN_NO_LEASE = 3
+  RIVIAN_VIN_FAILED = 4
+
   def __init__(self, serial: str | None = None, claim: bool = True, disable_checks: bool = True, can_speed_kbps: int = 500, cli: bool = True):
     self._disable_checks = disable_checks
 
@@ -716,6 +723,21 @@ class Panda:
 
   def set_doip_enabled(self, enabled):
     self._handle.controlWrite(Panda.REQUEST_OUT, 0xb6, int(enabled), 0, b'')
+
+  def request_rivian_vin(self):
+    """
+      Asks the Rivian connected over Ethernet for its VIN, with a single HTTP request.
+      Returns right away; poll get_rivian_vin() for the result. Debug firmware only.
+    """
+    self._handle.controlWrite(Panda.REQUEST_OUT, 0xb7, 0, 0, b'')
+
+  def get_rivian_vin(self):
+    """
+      Returns the RIVIAN_VIN_* status of the last request_rivian_vin() and the VIN,
+      which is empty unless the status is RIVIAN_VIN_OK
+    """
+    dat = self._handle.controlRead(Panda.REQUEST_IN, 0xb8, 0, 0, 18)
+    return dat[0], dat[1:].decode()
 
   def set_can_loopback(self, enable):
     # set can loopback mode for all buses

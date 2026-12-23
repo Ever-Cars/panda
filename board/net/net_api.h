@@ -46,8 +46,29 @@ void net_get_serial(char serial[ETH_SERIAL_LEN + 1U]);
 // ***** Implemented by the lwIP side (board/net/net.c) *****
 
 // Bring up Ethernet, lwIP, the network interface, DHCP/AutoIP and IPv6 SLAAC.
+// That is all the traffic panda starts by itself: no TCP connection is opened or
+// listened for unless the host asks for one.
 void net_init(void);
 
 // Service Ethernet, then process received frames, link changes, lwIP timers and
-// the Rivian VIN request (net_vin.h). Main loop only.
+// a pending net_vin_trigger(). Main loop only.
 void net_poll(void);
+
+// ***** Implemented by the lwIP side (board/net/net_vin.c), debug builds only *****
+
+#define NET_VIN_LEN 17U
+
+// Status of the last VIN request, as sent to the host
+#define NET_VIN_IDLE 0U  // none since boot
+#define NET_VIN_PENDING 1U  // requested or in progress, for up to about 5 s
+#define NET_VIN_OK 2U
+#define NET_VIN_NO_LEASE 3U  // not on a Rivian's network, nothing was sent
+#define NET_VIN_FAILED 4U  // no response, or no VIN in it
+
+// Ask a Rivian for its VIN with a single HTTP request, made by net_poll(). No
+// effect while one is pending. Safe to call from interrupts.
+void net_vin_trigger(void);
+
+// Write the status, followed by the VIN if it is NET_VIN_OK. Returns the length.
+// Safe to call from interrupts.
+uint32_t net_vin_get_result(uint8_t resp[1U + NET_VIN_LEN]);

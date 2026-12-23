@@ -1,3 +1,7 @@
+#ifdef HAS_DOIP
+  #include "board/net/net_api.h"
+#endif
+
 extern int _app_start[0xc000]; // Only first 3 sectors of size 0x4000 are used
 
 // Prototypes
@@ -102,6 +106,16 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
     // **** 0xb6: DEBUG: set Richie rev3 DoIP enabled
     case 0xb6:
       richie_set_doip_enabled(req->param1 != 0U);
+      break;
+    #endif
+    #if defined(ALLOW_DEBUG) && defined(HAS_DOIP)
+    // **** 0xb7: DEBUG: request the VIN from a Rivian over Ethernet
+    case 0xb7:
+      net_vin_trigger();
+      break;
+    // **** 0xb8: DEBUG: get the result of the Rivian VIN request
+    case 0xb8:
+      resp_len = net_vin_get_result(resp);
       break;
     #endif
     // **** 0xb5: request deep sleep, wakes on CAN or SBU

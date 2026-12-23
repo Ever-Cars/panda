@@ -13,13 +13,8 @@
 extern void print(const char *a);
 
 #define NET_VIN_PORT 8000U
-#define NET_VIN_LEN 17U
 #define NET_VIN_RESPONSE_SIZE 512U  // headers and body are about 230 bytes
 #define NET_VIN_TIMEOUT_TICKS 10U  // 5 s, in tcp_poll()'s 500 ms units
-
-// Keep trying for a minute: the API may come up later than the DHCP server
-#define NET_VIN_ATTEMPTS 12U
-#define NET_VIN_RETRY_MS 5000U
 
 // The vehicle runs its DHCP server and its HTTP API on this address
 static const ip_addr_t net_vin_server = IPADDR4_INIT_BYTES(172, 28, 2, 64);
@@ -33,10 +28,13 @@ static const char net_vin_request[] =
   "\r\n";
 
 static struct tcp_pcb *net_vin_pcb;  // NULL when no request is in progress
-static uint32_t net_vin_attempts;  // left for this lease, 0 once the VIN was read
-static uint32_t net_vin_next_ms;  // earliest start of the next attempt
 static char net_vin_response[NET_VIN_RESPONSE_SIZE];
 static uint16_t net_vin_response_len;
+
+// Shared with the USB and SPI interrupts, which only ever set NET_VIN_PENDING.
+// The main loop makes the request, then replaces that with the outcome.
+static volatile uint8_t net_vin_status;
+static volatile char net_vin_result[NET_VIN_LEN];  // valid while the status is NET_VIN_OK
 
 // Find the VIN in the body, {"vin": "<17 characters>", "status": "Success"}, and
 // terminate it in place. NULL if there is none.
@@ -72,13 +70,17 @@ static void net_vin_finish(const char *failure) {
 
   const char *vin = net_vin_parse();
   if (vin != NULL) {
-    net_vin_attempts = 0U;
     print("NET VIN: "); print(vin); print("\n");
+    for (uint32_t i = 0U; i < NET_VIN_LEN; i++) {
+      net_vin_result[i] = vin[i];
+    }
+    net_vin_status = NET_VIN_OK;  // last, since it makes the result readable
   } else {
-    print("NET VIN: "); print(failure); print((net_vin_attempts > 0U) ? ", retrying\n" : ", giving up\n");
+    print("NET VIN: "); print(failure); print("\n");
     if (net_vin_response_len > 0U) {
       print(net_vin_response); print("\n");
     }
+    net_vin_status = NET_VIN_FAILED;
   }
 }
 
@@ -136,28 +138,40 @@ static void net_vin_start(void) {
     if (tcp_connect(net_vin_pcb, &net_vin_server, NET_VIN_PORT, net_vin_connected) != ERR_OK) {
       tcp_abort(net_vin_pcb);  // calls net_vin_error()
     }
+  } else {
+    net_vin_finish("out of TCP connections");
   }
 }
 
+void net_vin_trigger(void) {
+  net_vin_status = NET_VIN_PENDING;
+}
+
+uint32_t net_vin_get_result(uint8_t resp[1U + NET_VIN_LEN]) {
+  uint32_t len = 1U;
+  resp[0] = net_vin_status;
+  if (resp[0] == NET_VIN_OK) {
+    for (uint32_t i = 0U; i < NET_VIN_LEN; i++) {
+      resp[1U + i] = (uint8_t)net_vin_result[i];
+    }
+    len += NET_VIN_LEN;
+  }
+  return len;
+}
+
 void net_vin_poll(const struct netif *netif) {
-  uint32_t now = sys_now();
+  if ((net_vin_status == NET_VIN_PENDING) && (net_vin_pcb == NULL)) {
+    // A lease on the API's subnet is what identifies a Rivian. Nothing is sent on
+    // any other network, and the request does not wait for a lease to come.
+    bool on_rivian = netif_is_link_up(netif) && (dhcp_supplied_address(netif) != 0U) &&
+                     ip4_addr_net_eq(ip_2_ip4(&net_vin_server), netif_ip4_addr(netif), netif_ip4_netmask(netif));
 
-  // A lease on the API's subnet is what identifies a Rivian. Nothing is sent on
-  // any other network.
-  bool on_rivian = netif_is_link_up(netif) && (dhcp_supplied_address(netif) != 0U) &&
-                   ip4_addr_net_eq(ip_2_ip4(&net_vin_server), netif_ip4_addr(netif), netif_ip4_netmask(netif));
-
-  if (!on_rivian) {
-    // Start over with the next lease, which may be another vehicle's. A request
-    // cut off by an unplug just times out.
-    net_vin_attempts = NET_VIN_ATTEMPTS;
-    net_vin_next_ms = now;
-  } else if ((net_vin_pcb == NULL) && (net_vin_attempts > 0U) && ((int32_t)(now - net_vin_next_ms) >= 0)) {
-    net_vin_attempts--;
-    net_vin_next_ms = now + NET_VIN_RETRY_MS;
-    net_vin_start();
-  } else {
-    // in progress, waiting to retry, or done
+    if (on_rivian) {
+      net_vin_start();
+    } else {
+      print("NET VIN: no lease from a Rivian\n");
+      net_vin_status = NET_VIN_NO_LEASE;
+    }
   }
 }
 
