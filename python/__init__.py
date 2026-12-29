@@ -198,6 +198,12 @@ class Panda:
   HARNESS_STATUS_FLIPPED = 2
 
   # from board/net/net_api.h
+  ETHERNET_LINK_DOWN = 0
+  ETHERNET_NO_ADDRESS = 1
+  ETHERNET_LINK_LOCAL = 2
+  ETHERNET_OTHER_LEASE = 3
+  ETHERNET_RIVIAN = 4
+
   RIVIAN_VIN_IDLE = 0
   RIVIAN_VIN_PENDING = 1
   RIVIAN_VIN_OK = 2
@@ -723,6 +729,13 @@ class Panda:
 
   def set_doip_enabled(self, enabled):
     self._handle.controlWrite(Panda.REQUEST_OUT, 0xb6, int(enabled), 0, b'')
+
+  def get_ethernet_status(self):
+    """
+      Returns the ETHERNET_* state of the Ethernet connection. request_rivian_vin() only
+      works in ETHERNET_RIVIAN. Debug firmware only.
+    """
+    return self._handle.controlRead(Panda.REQUEST_IN, 0xb9, 0, 0, 1)[0]
 
   def request_rivian_vin(self):
     """

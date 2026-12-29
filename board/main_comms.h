@@ -117,6 +117,11 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
     case 0xb8:
       resp_len = net_vin_get_result(resp);
       break;
+    // **** 0xb9: DEBUG: get the Ethernet status, which tells if 0xb7 is worth sending
+    case 0xb9:
+      resp[0] = net_get_status();
+      resp_len = 1;
+      break;
     #endif
     // **** 0xb5: request deep sleep, wakes on CAN or SBU
     #ifdef ALLOW_DEBUG

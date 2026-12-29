@@ -56,6 +56,17 @@ void net_poll(void);
 
 // ***** Implemented by the lwIP side (board/net/net_vin.c), debug builds only *****
 
+// State of the Ethernet connection, as sent to the host. The VIN can only be
+// requested in NET_STATUS_RIVIAN; in any other state that ends in NET_VIN_NO_LEASE.
+#define NET_STATUS_LINK_DOWN 0U
+#define NET_STATUS_NO_ADDRESS 1U  // connected, still looking for a DHCP server
+#define NET_STATUS_LINK_LOCAL 2U  // no DHCP server answered, using a 169.254.x.x address
+#define NET_STATUS_OTHER_LEASE 3U  // leased an address, but not from a Rivian
+#define NET_STATUS_RIVIAN 4U  // leased an address from a Rivian
+
+// Current NET_STATUS_*, as of the last net_poll(). Safe to call from interrupts.
+uint8_t net_get_status(void);
+
 #define NET_VIN_LEN 17U
 
 // Status of the last VIN request, as sent to the host

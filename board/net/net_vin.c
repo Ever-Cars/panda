@@ -36,6 +36,9 @@ static uint16_t net_vin_response_len;
 static volatile uint8_t net_vin_status;
 static volatile char net_vin_result[NET_VIN_LEN];  // valid while the status is NET_VIN_OK
 
+// lwIP can't be asked from an interrupt, so the main loop keeps the answer ready
+static volatile uint8_t net_status;
+
 // Find the VIN in the body, {"vin": "<17 characters>", "status": "Success"}, and
 // terminate it in place. NULL if there is none.
 static const char *net_vin_parse(void) {
@@ -159,14 +162,34 @@ uint32_t net_vin_get_result(uint8_t resp[1U + NET_VIN_LEN]) {
   return len;
 }
 
-void net_vin_poll(const struct netif *netif) {
-  if ((net_vin_status == NET_VIN_PENDING) && (net_vin_pcb == NULL)) {
-    // A lease on the API's subnet is what identifies a Rivian. Nothing is sent on
-    // any other network, and the request does not wait for a lease to come.
-    bool on_rivian = netif_is_link_up(netif) && (dhcp_supplied_address(netif) != 0U) &&
-                     ip4_addr_net_eq(ip_2_ip4(&net_vin_server), netif_ip4_addr(netif), netif_ip4_netmask(netif));
+uint8_t net_get_status(void) {
+  return net_status;
+}
 
-    if (on_rivian) {
+static uint8_t net_check_status(const struct netif *netif) {
+  uint8_t status = NET_STATUS_NO_ADDRESS;
+
+  if (!netif_is_link_up(netif)) {
+    status = NET_STATUS_LINK_DOWN;
+  } else if (dhcp_supplied_address(netif) != 0U) {
+    // A lease on the API's subnet is what identifies a Rivian
+    bool rivian = ip4_addr_net_eq(ip_2_ip4(&net_vin_server), netif_ip4_addr(netif), netif_ip4_netmask(netif));
+    status = rivian ? NET_STATUS_RIVIAN : NET_STATUS_OTHER_LEASE;
+  } else if (ip4_addr_islinklocal(netif_ip4_addr(netif))) {
+    status = NET_STATUS_LINK_LOCAL;
+  } else {
+    // none yet, or an old lease that is not confirmed since the cable was replugged
+  }
+  return status;
+}
+
+void net_vin_poll(const struct netif *netif) {
+  net_status = net_check_status(netif);
+
+  if ((net_vin_status == NET_VIN_PENDING) && (net_vin_pcb == NULL)) {
+    // Nothing is sent on any other network, and the request does not wait for a
+    // lease to come
+    if (net_status == NET_STATUS_RIVIAN) {
       net_vin_start();
     } else {
       print("NET VIN: no lease from a Rivian\n");
