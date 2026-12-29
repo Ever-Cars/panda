@@ -22,6 +22,10 @@ static void richie_set_doip_enabled(bool enabled) {
   set_gpio_output(GPIOB, 4, enabled);
 }
 
+static inline bool richie_get_doip_enabled(void) {
+  return get_gpio_input(GPIOB, 4) != 0;
+}
+
 static void richie_set_can_mode(uint8_t mode) {
   // Only CAN 1 (FDCAN1 on B8/B9). CAN_SEL on PB6 routes to normal/OBD.
   set_gpio_output(GPIOB, 6, (mode == CAN_MODE_OBD_CAN2) ? 1 : 0);

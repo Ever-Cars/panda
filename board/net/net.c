@@ -1,6 +1,9 @@
 // lwIP integration: network interface on top of net_api.h, DHCP/AutoIP and
 // IPv6 SLAAC, polled from the panda main loop.
 
+#include <stdatomic.h>
+#include <string.h>
+
 #include "lwip/init.h"
 #include "lwip/netif.h"
 #include "lwip/pbuf.h"
@@ -129,6 +132,68 @@ void net_init(void) {
   (void)dhcp_start(&net_netif);
 }
 
+#ifdef ALLOW_DEBUG
+static uint8_t net_peer_mac[ETH_MAC_LEN];
+static bool net_peer_known;
+
+// Interrupts read one copy of the status while the main loop writes the other
+static net_status_t net_status[2];
+static volatile uint8_t net_status_idx;
+
+static void net_note_peer(const uint8_t *frame) {
+  const uint8_t *sender = &frame[ETH_MAC_LEN];
+  // In half duplex the MAC can also receive the frames that panda sends
+  if (!net_peer_known && (memcmp(sender, net_netif.hwaddr, ETH_MAC_LEN) != 0)) {
+    (void)memcpy(net_peer_mac, sender, ETH_MAC_LEN);
+    net_peer_known = true;
+  }
+}
+
+static void net_update_status(void) {
+  uint8_t next = net_status_idx ^ 1U;
+  net_status_t *status = &net_status[next];
+
+  (void)memset(status, 0, sizeof(*status));
+  eth_get_link_status(status);
+
+  if (net_link_up) {
+    const ip4_addr_t *ip = netif_ip4_addr(&net_netif);
+    const ip4_addr_t *netmask = netif_ip4_netmask(&net_netif);
+
+    if (dhcp_supplied_address(&net_netif) != 0U) {
+      status->address_source = NET_ADDRESS_DHCP;
+      // lwIP only learns the server from an offer. If the cable was moved and the new
+      // server granted an address without one, lwIP still has the previous server.
+      const ip4_addr_t *server = ip_2_ip4(&netif_dhcp_data(&net_netif)->server_ip_addr);
+      if (ip4_addr_net_eq(server, ip, netmask)) {
+        (void)memcpy(status->dhcp_server, server, sizeof(status->dhcp_server));
+      }
+    } else if (ip4_addr_islinklocal(ip)) {
+      status->address_source = NET_ADDRESS_LINK_LOCAL;
+    } else {
+      // none yet, or an old lease that is not confirmed since the cable was replugged
+    }
+
+    if (status->address_source != NET_ADDRESS_NONE) {
+      (void)memcpy(status->ip, ip, sizeof(status->ip));
+      (void)memcpy(status->netmask, netmask, sizeof(status->netmask));
+    }
+    if (net_peer_known) {
+      (void)memcpy(status->peer_mac, net_peer_mac, sizeof(status->peer_mac));
+    }
+  } else {
+    net_peer_known = false;
+  }
+
+  atomic_signal_fence(memory_order_release);  // complete before an interrupt can read it
+  net_status_idx = next;
+}
+
+void net_get_status(net_status_t *status) {
+  *status = net_status[net_status_idx];
+}
+#endif
+
 void net_poll(void) {
   eth_service();
 
@@ -149,6 +214,10 @@ void net_poll(void) {
       break;
     }
 
+#ifdef ALLOW_DEBUG
+    net_note_peer(frame);
+#endif
+
     // Received frames share the lwIP heap with transmit data
     struct pbuf *p = pbuf_alloc(PBUF_RAW, len, PBUF_RAM);
     if (p != NULL) {
@@ -165,4 +234,7 @@ void net_poll(void) {
 
   sys_check_timeouts();
   net_vin_poll(&net_netif);
+#ifdef ALLOW_DEBUG
+  net_update_status();
+#endif
 }

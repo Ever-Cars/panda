@@ -198,11 +198,10 @@ class Panda:
   HARNESS_STATUS_FLIPPED = 2
 
   # from board/net/net_api.h
-  ETHERNET_LINK_DOWN = 0
-  ETHERNET_NO_ADDRESS = 1
-  ETHERNET_LINK_LOCAL = 2
-  ETHERNET_OTHER_LEASE = 3
-  ETHERNET_RIVIAN = 4
+  ETHERNET_STATUS_STRUCT = struct.Struct("<BBBBBB6s4s4s4sIIII")
+  ETHERNET_ADDRESS_NONE = 0
+  ETHERNET_ADDRESS_LINK_LOCAL = 1
+  ETHERNET_ADDRESS_DHCP = 2
 
   RIVIAN_VIN_IDLE = 0
   RIVIAN_VIN_PENDING = 1
@@ -732,10 +731,27 @@ class Panda:
 
   def get_ethernet_status(self):
     """
-      Returns the ETHERNET_* state of the Ethernet connection. request_rivian_vin() only
-      works in ETHERNET_RIVIAN. Debug firmware only.
+      Returns the state of the Ethernet link and what is known about the other end.
+      net_status_t in board/net/net_api.h explains the fields. Debug firmware only.
     """
-    return self._handle.controlRead(Panda.REQUEST_IN, 0xb9, 0, 0, 1)[0]
+    dat = self._handle.controlRead(Panda.REQUEST_IN, 0xb9, 0, 0, self.ETHERNET_STATUS_STRUCT.size)
+    a = self.ETHERNET_STATUS_STRUCT.unpack(dat)
+    return {
+      "link_up": a[0],
+      "speed_mbps": a[1],
+      "full_duplex": a[2],
+      "hw_ready": a[3],
+      "doip_enabled": a[4],
+      "address_source": a[5],
+      "peer_mac": a[6].hex(":"),
+      "ip": ".".join(map(str, a[7])),
+      "netmask": ".".join(map(str, a[8])),
+      "dhcp_server": ".".join(map(str, a[9])),
+      "link_changes": a[10],
+      "rx_frames": a[11],
+      "rx_errors": a[12],
+      "tx_frames": a[13],
+    }
 
   def request_rivian_vin(self):
     """

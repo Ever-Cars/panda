@@ -206,6 +206,23 @@ bool eth_is_link_up(void) {
   return eth_state.link_up;
 }
 
+#ifdef ALLOW_DEBUG
+void eth_get_link_status(net_status_t *status) {
+  status->link_up = eth_state.link_up;
+  if (eth_state.link_up) {
+    status->speed_mbps = eth_state.speed_100m ? 100U : 10U;
+    status->full_duplex = eth_state.full_duplex;
+  }
+  status->hw_ready = eth_state.initialized;
+  status->doip_enabled = richie_get_doip_enabled();
+
+  status->link_changes = eth_state.link_changes;
+  status->rx_frames = eth_state.rx_frames;
+  status->rx_errors = eth_state.rx_dropped;
+  status->tx_frames = eth_state.tx_frames;
+}
+#endif
+
 void eth_copy_mac(uint8_t mac[ETH_MAC_LEN]) {
   (void)memcpy(mac, eth_mac, ETH_MAC_LEN);
 }

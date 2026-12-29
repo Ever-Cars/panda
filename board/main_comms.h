@@ -117,10 +117,11 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
     case 0xb8:
       resp_len = net_vin_get_result(resp);
       break;
-    // **** 0xb9: DEBUG: get the Ethernet status, which tells if 0xb7 is worth sending
+    // **** 0xb9: DEBUG: get the state of the Ethernet link and what is known about the other end
     case 0xb9:
-      resp[0] = net_get_status();
-      resp_len = 1;
+      COMPILE_TIME_ASSERT(sizeof(net_status_t) <= USBPACKET_MAX_SIZE);
+      net_get_status((net_status_t *)resp);
+      resp_len = sizeof(net_status_t);
       break;
     #endif
     // **** 0xb5: request deep sleep, wakes on CAN or SBU

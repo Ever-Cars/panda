@@ -11,6 +11,32 @@
 #define ETH_FRAME_MAX_LEN 1522U  // 1518 byte frame + 802.1Q tag, no FCS
 #define ETH_SERIAL_LEN 24U  // 96-bit MCU unique ID in hex, as panda's USB serial
 
+// Where panda's IPv4 address comes from
+#define NET_ADDRESS_NONE 0U  // no address yet: getting one takes several seconds
+#define NET_ADDRESS_LINK_LOCAL 1U  // 169.254.x.x, picked by panda as no DHCP server answered
+#define NET_ADDRESS_DHCP 2U
+
+// Ethernet status for the host (request 0xb9, debug builds only), which decides from
+// it what is connected. Hosts have their own copy of this layout, so only ever append
+// to it. IP addresses are in network byte order: ip[0] is the first number.
+typedef struct __attribute__((packed)) {
+  uint8_t link_up;
+  uint8_t speed_mbps;  // 10 or 100
+  uint8_t full_duplex;
+  uint8_t hw_ready;  // 0 if the PHY or MAC does not start, which rules out a link
+  uint8_t doip_enabled;  // activation line (request 0xb6): cars can keep Ethernet off without it
+  uint8_t address_source;  // NET_ADDRESS_*
+  uint8_t peer_mac[ETH_MAC_LEN];  // first sender since the link came up, 0 if none so far
+  uint8_t ip[4];
+  uint8_t netmask[4];
+  uint8_t dhcp_server[4];  // 0 if there is none or it is not known
+  // Totals since boot. Everything about the link and the addresses is 0 while it is down.
+  uint32_t link_changes;
+  uint32_t rx_frames;
+  uint32_t rx_errors;  // damaged or oversized frames, not included in rx_frames
+  uint32_t tx_frames;
+} net_status_t;
+
 // ***** Implemented by panda (board/drivers/eth.h) *****
 
 // Reset and configure the PHY and MAC. Busy-waits ~40 ms for PHY power-up.
@@ -21,6 +47,10 @@ void eth_service(void);
 
 // True while the PHY reports link and the MAC/DMA are running.
 bool eth_is_link_up(void);
+
+// Fill in what the driver knows: the link, hardware and activation line fields and
+// the totals. Main loop only. Debug builds only.
+void eth_get_link_status(net_status_t *status);
 
 // MAC address derived from the MCU unique ID (locally administered, unicast).
 void eth_copy_mac(uint8_t mac[ETH_MAC_LEN]);
@@ -54,18 +84,11 @@ void net_init(void);
 // a pending net_vin_trigger(). Main loop only.
 void net_poll(void);
 
+// Copy the status as of the last net_poll(). Safe to call from interrupts. Debug
+// builds only.
+void net_get_status(net_status_t *status);
+
 // ***** Implemented by the lwIP side (board/net/net_vin.c), debug builds only *****
-
-// State of the Ethernet connection, as sent to the host. The VIN can only be
-// requested in NET_STATUS_RIVIAN; in any other state that ends in NET_VIN_NO_LEASE.
-#define NET_STATUS_LINK_DOWN 0U
-#define NET_STATUS_NO_ADDRESS 1U  // connected, still looking for a DHCP server
-#define NET_STATUS_LINK_LOCAL 2U  // no DHCP server answered, using a 169.254.x.x address
-#define NET_STATUS_OTHER_LEASE 3U  // leased an address, but not from a Rivian
-#define NET_STATUS_RIVIAN 4U  // leased an address from a Rivian
-
-// Current NET_STATUS_*, as of the last net_poll(). Safe to call from interrupts.
-uint8_t net_get_status(void);
 
 #define NET_VIN_LEN 17U
 
